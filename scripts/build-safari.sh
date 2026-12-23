@@ -33,6 +33,8 @@ node -e "
   const m = JSON.parse(fs.readFileSync('$MANIFEST', 'utf8'));
   delete m.background.type;             // unsupported by Safari (service workers are modules by default)
   if (m.options_ui) delete m.options_ui.open_in_tab;  // unsupported by Safari
+  delete m.key;
+  delete m.externally_connectable;
   delete m.browser_specific_settings;   // Firefox-only key
   fs.writeFileSync('$MANIFEST', JSON.stringify(m, null, 2));
 "
@@ -44,19 +46,54 @@ xcrun safari-web-extension-converter "$SOURCE_DIR" \
   --bundle-identifier "$BUNDLE_ID" \
   --swift \
   --macos-only \
+  --no-open \
   --no-prompt \
   --force
 
-# The converter derives the app's bundle ID from the app name (spaces→hyphens)
-# instead of using --bundle-identifier, so the app and extension IDs don't share
-# a prefix. Patch the pbxproj to root both under $BUNDLE_ID.
-echo "→ Fixing bundle IDs in Xcode project…"
-ORG_PREFIX=$(echo "$BUNDLE_ID" | cut -d. -f1,2)          # e.g. com.gormanity
-APP_NAME_DASHED=$(echo "$APP_NAME" | tr ' ' '-')          # e.g. Smart-Seek-for-YouTube-TV
-AUTO_BUNDLE_ID="$ORG_PREFIX.$APP_NAME_DASHED"             # what the converter set on the app
-sed -i '' \
-  "s/$AUTO_BUNDLE_ID/$BUNDLE_ID/g" \
-  "$SAFARI_DIR/$APP_NAME/$APP_NAME.xcodeproj/project.pbxproj"
+PROJECT="$SAFARI_DIR/$APP_NAME/$APP_NAME.xcodeproj"
+# Xcode 27 generates project.xcproj. Earlier converters use project.pbxproj.
+# Both may derive the host identifier from the display name.
+python3 - "$PROJECT" "$BUNDLE_ID" <<'PYTHON'
+import pathlib, re, sys
+root, bundle = pathlib.Path(sys.argv[1]), sys.argv[2]
+path = root / "project.xcproj"
+modern = path.exists()
+if not modern:
+    path = root / "project.pbxproj"
+seen = set()
+def patch(match):
+    kind = "EXTENSION" if match[1].endswith(".Extension") else "APP"
+    seen.add(kind)
+    identifier = bundle + (".Extension" if kind == "EXTENSION" else "")
+    profile = "$(SAFARI_" + kind + "_PROFILE)"
+    if modern:
+        return f'"PRODUCT_BUNDLE_IDENTIFIER": "{identifier}",\n        "PROVISIONING_PROFILE_SPECIFIER": "{profile}",'
+    return f'PRODUCT_BUNDLE_IDENTIFIER = "{identifier}";\n                PROVISIONING_PROFILE_SPECIFIER = "{profile}";'
+pattern = r'"PRODUCT_BUNDLE_IDENTIFIER"\s*:\s*"([^"]+)",' if modern else r'PRODUCT_BUNDLE_IDENTIFIER\s*=\s*"?([^";]+)"?;'
+text = re.sub(pattern, patch, path.read_text())
+if seen != {"APP", "EXTENSION"}:
+    raise SystemExit("Unexpected Safari project identifiers")
+path.write_text(text)
+PYTHON
+
+if [[ "${SAFARI_DISTRIBUTION:-}" == app-store-connect ]]; then
+  : "${SAFARI_OUTPUT_DIR:?}" "${SAFARI_BUILD_NUMBER:?}" "${APPLE_TEAM_ID:?}"
+  : "${SAFARI_APP_PROFILE:?}" "${SAFARI_EXTENSION_PROFILE:?}"
+  archive="$SAFARI_OUTPUT_DIR/$APP_NAME.xcarchive"
+  xcodebuild archive -project "$PROJECT" -scheme "$APP_NAME" -configuration Release \
+    -destination "generic/platform=macOS" -archivePath "$archive" \
+    -derivedDataPath "$SAFARI_OUTPUT_DIR/DerivedData" \
+    CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+    CODE_SIGN_IDENTITY="Apple Distribution" \
+    SAFARI_APP_PROFILE="$SAFARI_APP_PROFILE" SAFARI_EXTENSION_PROFILE="$SAFARI_EXTENSION_PROFILE" \
+    MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$SAFARI_BUILD_NUMBER"
+  app="$archive/Products/Applications/$APP_NAME.app"
+  resources="$app/Contents/PlugIns/$APP_NAME Extension.appex/Contents/Resources"
+  while IFS= read -r -d '' file; do
+    cmp "$file" "$resources/${file#"$SOURCE_DIR"/}"
+  done < <(find "$SOURCE_DIR" -type f ! -name '*.map' -print0)
+  exit 0
+fi
 
 echo "→ Building (ad-hoc signed)…"
 xcodebuild \

@@ -5,8 +5,11 @@ on:
     tags:
       - 'v*'
 
+  workflow_dispatch:
+
 jobs:
   release:
+    if: github.event_name == 'push'
     outputs:
       version: ${{ steps.assets.outputs.version }}
       created: ${{ steps.assets.outputs.created }}
@@ -32,7 +35,7 @@ jobs:
         id: assets
         if: >-
           github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') &&
-          (vars.CHROME_STORE_ENABLED == 'true' || vars.EDGE_STORE_ENABLED == 'true' || vars.FIREFOX_STORE_ENABLED == 'true')
+          (vars.CHROME_STORE_ENABLED == 'true' || vars.EDGE_STORE_ENABLED == 'true' || vars.FIREFOX_STORE_ENABLED == 'true' || vars.SAFARI_STORE_ENABLED == 'true')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -74,6 +77,7 @@ jobs:
             --clobber
 
   safari:
+    if: github.event_name == 'push'
     runs-on: macos-latest
     permissions:
       contents: write
@@ -132,3 +136,14 @@ jobs:
       store: firefox
       asset: smart-seek-${{ needs.release.outputs.version }}-firefox.zip
       sha256: ${{ needs.release.outputs.firefox }}
+
+  safari-store:
+    needs: release
+    if: >-
+      !cancelled() && (github.event_name == 'workflow_dispatch' ||
+      (needs.release.result == 'success' && needs.release.outputs.created == 'true' && vars.SAFARI_STORE_ENABLED == 'true'))
+    permissions:
+      contents: read
+    uses: ./.github/workflows/safari-app-store.yml
+    with:
+      mode: ${{ github.event_name == 'workflow_dispatch' && 'export' || vars.SAFARI_STORE_MODE || 'upload' }}
