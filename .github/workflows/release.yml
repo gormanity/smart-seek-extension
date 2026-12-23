@@ -121,6 +121,8 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/submit-extension.yml
+    secrets:
+      EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
     with:
       store: edge
       asset: smart-seek-${{ needs.release.outputs.version }}-edge.zip
@@ -132,6 +134,9 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/submit-extension.yml
+    secrets:
+      FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
+      FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
     with:
       store: firefox
       asset: smart-seek-${{ needs.release.outputs.version }}-firefox.zip
