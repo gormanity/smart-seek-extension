@@ -1,0 +1,1 @@
+rewind,skip,forward,keyboard,hotkeys,replay,playback,video,recordings,sports,web extension

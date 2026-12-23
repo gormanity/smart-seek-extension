@@ -1,0 +1,13 @@
+Replay a close call or catch a line you missed without reaching for the timeline. Smart Seek adds keyboard controls to YouTube TV in Safari on your Mac. You choose how far each keypress moves the video.
+
+Start with five-second jumps
+• Press Shift + J to go back.
+• Press Shift + L to go forward.
+• Use Shift + Left Arrow or Shift + Right Arrow even after you change the letter shortcuts.
+
+Set your own interval
+Open Smart Seek in the Safari toolbar to adjust the jump length in half-second steps. For more precise control, open Settings and enter a value from 0.1 to 300 seconds. You can also record a different shortcut for each direction.
+
+Enable Smart Seek in Safari Settings under Extensions and allow access to tv.youtube.com. The shortcuts work where YouTube TV allows seeking. You’ll need your own access to YouTube TV.
+
+Smart Seek is an independent extension and is not affiliated with YouTube or Google.
