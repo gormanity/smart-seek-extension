@@ -7,6 +7,12 @@ on:
 
 jobs:
   release:
+    outputs:
+      version: ${{ steps.assets.outputs.version }}
+      created: ${{ steps.assets.outputs.created }}
+      chrome: ${{ steps.assets.outputs.chrome }}
+      edge: ${{ steps.assets.outputs.edge }}
+      firefox: ${{ steps.assets.outputs.firefox }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -22,13 +28,38 @@ jobs:
       - run: node scripts/build.js --store
       - run: node scripts/pack.js
 
+      - name: Identify new release and hash store packages
+        id: assets
+        if: >-
+          github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') &&
+          (vars.CHROME_STORE_ENABLED == 'true' || vars.EDGE_STORE_ENABLED == 'true' || vars.FIREFOX_STORE_ENABLED == 'true')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version="${GITHUB_REF_NAME#v}"
+          test "$version" = "$(node -p "require('./package.json').version")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          for store in chrome edge firefox; do
+            sum=$(sha256sum "dist/smart-seek-$version-$store.zip")
+            echo "$store=${sum%% *}" >> "$GITHUB_OUTPUT"
+          done
+          status=$(curl -sS -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME")
+          case "$status" in
+            200) echo "created=false" >> "$GITHUB_OUTPUT" ;;
+            404) echo "created=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "Release lookup failed ($status)" >&2; exit 1 ;;
+          esac
+
       - name: Ensure release exists
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "${{ github.ref_name }}" >/dev/null 2>&1 \
-            || gh release create "${{ github.ref_name }}" \
-                 --title "${{ github.ref_name }}" \
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" \
+                 --title "$GITHUB_REF_NAME" \
                  --generate-notes
 
       - name: Upload release assets
@@ -36,7 +67,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          gh release upload "${{ github.ref_name }}" \
+          gh release upload "$GITHUB_REF_NAME" \
             "dist/smart-seek-${VERSION}-chrome.zip" \
             "dist/smart-seek-${VERSION}-edge.zip" \
             "dist/smart-seek-${VERSION}-firefox.zip" \
@@ -63,6 +94,41 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          gh release upload "${{ github.ref_name }}" \
+          gh release upload "$GITHUB_REF_NAME" \
             "dist/smart-seek-${VERSION}-safari-macos.zip" \
             --clobber
+
+  chrome:
+    needs: release
+    if: needs.release.outputs.created == 'true' && vars.CHROME_STORE_ENABLED == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/submit-extension.yml
+    with:
+      store: chrome
+      asset: smart-seek-${{ needs.release.outputs.version }}-chrome.zip
+      sha256: ${{ needs.release.outputs.chrome }}
+      allowChromeKey: true
+
+  edge:
+    needs: release
+    if: needs.release.outputs.created == 'true' && vars.EDGE_STORE_ENABLED == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/submit-extension.yml
+    with:
+      store: edge
+      asset: smart-seek-${{ needs.release.outputs.version }}-edge.zip
+      sha256: ${{ needs.release.outputs.edge }}
+
+  firefox:
+    needs: release
+    if: needs.release.outputs.created == 'true' && vars.FIREFOX_STORE_ENABLED == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/submit-extension.yml
+    with:
+      store: firefox
+      asset: smart-seek-${{ needs.release.outputs.version }}-firefox.zip
+      sha256: ${{ needs.release.outputs.firefox }}
