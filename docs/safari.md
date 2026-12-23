@@ -61,8 +61,8 @@ Only supply approved assets. Missing directories skip the associated updates.
 Prepare any required fields directly in App Store Connect if omitted. See
 [Fastlane deliver](https://docs.fastlane.tools/actions/deliver/).
 
-The build number comes from the Release workflow run number. Check that it
-exceeds previous uploads before enabling. Existing GitHub releases skip the job.
+The build number is 123 plus the Release workflow run number so that it
+exceeds the first manual build (123). Existing GitHub releases skip the job.
 If an upload succeeds but review fails, inspect the exact build in App Store
 Connect and finish there. The workflow refuses to reuse an existing build or
 select the latest build. Run `ruby scripts/test_safari.rb` for offline checks.

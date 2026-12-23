@@ -79,6 +79,8 @@ PYTHON
 if [[ "${SAFARI_DISTRIBUTION:-}" == app-store-connect ]]; then
   : "${SAFARI_OUTPUT_DIR:?}" "${SAFARI_BUILD_NUMBER:?}" "${APPLE_TEAM_ID:?}"
   : "${SAFARI_APP_PROFILE:?}" "${SAFARI_EXTENSION_PROFILE:?}"
+  plutil -replace LSApplicationCategoryType -string public.app-category.utilities \
+    "$SAFARI_DIR/$APP_NAME/$APP_NAME/Info.plist"
   archive="$SAFARI_OUTPUT_DIR/$APP_NAME.xcarchive"
   xcodebuild archive -project "$PROJECT" -scheme "$APP_NAME" -configuration Release \
     -destination "generic/platform=macOS" -archivePath "$archive" \
